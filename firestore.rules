@@ -1,0 +1,41 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net
+    match /{document=**} { 
+      allow read, write: if false; 
+    }
+
+    // Primitive Helpers
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    function incoming() { return request.resource.data; }
+
+    // Enrollment Validation Blueprint
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['fullName', 'phone', 'email', 'paymentMethod', 'transactionId', 'senderNumber', 'amount', 'status', 'courseName', 'createdAt'])
+        && data.size() == 10
+        && data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 100
+        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 20
+        // email can be empty, so size >= 0
+        && data.email is string && data.email.size() <= 120
+        && data.paymentMethod is string && data.paymentMethod in ['bkash', 'nagad', 'upay', 'bank']
+        && data.transactionId is string && data.transactionId.size() > 0 && data.transactionId.size() <= 50
+        && data.senderNumber is string && data.senderNumber.size() > 0 && data.senderNumber.size() <= 20
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && data.status is string && data.status == 'pending'
+        && data.courseName is string && data.courseName.size() <= 200
+        && data.createdAt == request.time;
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow create: if isValidId(enrollmentId)
+                    && isValidEnrollment(incoming());
+      
+      allow read, update, delete: if false;
+    }
+  }
+}
